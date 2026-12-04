@@ -23,5 +23,5 @@ public class ProductResponse {
 
     private BigDecimal price;
 
-    private boolean isAvailable;
+    private boolean available;
 }

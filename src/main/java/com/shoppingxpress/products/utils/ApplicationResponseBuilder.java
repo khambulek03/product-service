@@ -24,7 +24,7 @@ public class ApplicationResponseBuilder {
                 .name(product.getName())
                 .model(product.getModel())
                 .price(product.getPrice())
-                .isAvailable(product.isAvailable())
+                .available(product.isAvailable())
                 .build();
     }
 }

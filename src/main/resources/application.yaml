@@ -37,15 +37,16 @@ spring:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
       properties:
-        spring.json.add.type.headers: false
+        "[spring.json.add.type.headers]": false
     consumer:
       group-id: shopping-xpress-product-group
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
       auto-offset-reset: earliest
       properties:
-        spring.json.trusted.packages: "*"
-        spring.json.add.type.headers: false
+        "[spring.json.trusted.packages]": "com.shoppingxpress.products.config.kafka"
+        "[spring.json.use.type.headers]": false
+        "[spring.json.add.type.headers]": false
 
   flyway:
     enabled: true

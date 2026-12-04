@@ -14,6 +14,9 @@ import com.shoppingxpress.products.utils.ApplicationResponseBuilder;
 import com.shoppingxpress.products.utils.PageResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -21,6 +24,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.UUID;
 
 import static com.shoppingxpress.products.config.kafka.EventType.PRODUCT_CREATED;
@@ -40,7 +44,7 @@ public class ProductService {
 
     private PageResponse<ProductResponse> buildPage(Page<ProductResponse> products) {
         return new PageResponse<>(
-                products.getContent(),
+                new ArrayList<>(products.getContent()),
                 products.getNumber(),
                 products.getSize(),
                 products.getTotalElements(),
@@ -58,6 +62,12 @@ public class ProductService {
         return format("P(%s)-M(%s)", name, model);
     }
 
+    @Caching(
+            evict = {
+                    @CacheEvict(value = "all-products", allEntries = true),
+                    @CacheEvict(value = "all-products-in-category", allEntries = true)
+            }
+    )
     public ProductResponse addProduct(ProductRequest request) {
         Category category = categoryRepository.findById(request.getCategoryId())
                 .orElseThrow(() -> new CustomNotFoundException("Could not find selected category"));
@@ -112,7 +122,14 @@ public class ProductService {
         }
     }
 
+    @Cacheable(
+            value = "all-products",
+            key = "#page + ':' + #size + ':' +  (#key != null ? #key : '') + ':' + (#sort != null ? #sort.trim() : '')" +
+                    " + ':' + (#dir != null ? #dir.trim() : '')",
+            unless = "#result == null || #result.content.isEmpty()"
+    )
     public PageResponse<ProductResponse> getProducts(int page, int size, String key, String sort, String dir) {
+        log.info("\"all-products\" - Cache is empty and mysql database is hit");
         Pageable pageable = pageable(page, size, sort, dir);
         Specification<Product> specification = Specification.allOf(ProductSpecification.byKey(key));
         Page<ProductResponse> products = productRepository.findAll(specification, pageable)
@@ -120,13 +137,27 @@ public class ProductService {
         return buildPage(products);
     }
 
+    @Cacheable(
+            value = "products-by-model",
+            key = "#model",
+            unless = "#result == null"
+    )
     public ProductResponse getProductsByModel(String model) {
+        log.info("\"products-by-model: {}\" - Cache is empty and mysql database is hit", model);
         Product product = productRepository.findByModel(model)
                 .orElseThrow(() -> new CustomNotFoundException(format("No product %s found", model)));
         return builder.productResponse(product);
     }
 
+    @Cacheable(
+            value = "all-products-in-category",
+            key = "#categoryId + ':' + #page + ':' + #size + ':' +  " +
+                    "(#key != null ? #key.trim().toLowerCase() : '') + ':' + (#sort != null ? #sort.trim() : '')" +
+                    " + ':' + (#dir != null ? #dir.trim() : '')",
+            unless = "#result == null || #result.content.isEmpty()"
+    )
     public PageResponse<ProductResponse> getProductsByCategory(UUID categoryId, int page, int size, String key, String sort, String dir) {
+        log.info("\"all-products-in-category: {}\" - Cache is empty and mysql database is hit", categoryId);
         Pageable pageable = pageable(page, size, sort, dir);
         Specification<Product> specification = Specification.allOf(
                 ProductSpecification.ofCategory(categoryId),
