@@ -22,7 +22,7 @@ public class KafkaProducerConfig {
     private String bootstrapServers;
 
     @Bean
-    public NewTopic productEventsTopic() {
+    public NewTopic productEventTopic() {
         return TopicBuilder.name("product-events")
                 .partitions(3)
                 .replicas(1)

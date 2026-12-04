@@ -1,7 +1,26 @@
+# Maven build output
 target/
-.git
+
+# Git
+.git/
 .gitignore
+
+# IDE configuration
 .idea/
 .vscode/
 *.iml
-HELP.md
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+tmp/
+temp/
+
+# Docker
+docker-compose.override.yml

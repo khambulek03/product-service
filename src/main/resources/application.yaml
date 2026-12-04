@@ -3,10 +3,10 @@ spring:
     name: products
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/products_db
-    username: postgres
-    password: "#Nta@2016"
-    driver-class-name: org.postgresql.Driver
+    url: jdbc:mysql://localhost:3306/products_db
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
 
   jpa:
     hibernate:
@@ -15,20 +15,37 @@ spring:
     properties:
       hibernate:
         format_sql: true
-        dialect: org.hibernate.dialect.PostgreSQLDialect
+        dialect: org.hibernate.dialect.MySQLDialect
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: 6379
+      timeout: 2000ms
+
+  cache:
+    type: redis
+    redis:
+      cache-null-values: false
+      key-prefix: "shopping-express-products"
+      use-key-prefix: true
+      time-to-live: 10m
 
   kafka:
     bootstrap-servers: localhost:9092
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
+      properties:
+        spring.json.add.type.headers: false
     consumer:
-      group-id: shopping-xpress-group
+      group-id: shopping-xpress-product-group
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
       auto-offset-reset: earliest
       properties:
-        spring.json.trusted.packages: "com.shoppingxpress.products.product.dto,java.lang,java.util"
+        spring.json.trusted.packages: "*"
+        spring.json.add.type.headers: false
 
   flyway:
     enabled: true

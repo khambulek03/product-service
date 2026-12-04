@@ -22,7 +22,7 @@ public class ProductController {
 
     private final ProductService productService;
 
-    @PostMapping("/product/new")
+    @PostMapping("/product")
     public ResponseEntity<ProductResponse> add(@Valid @RequestBody ProductRequest request) {
         ProductResponse response = productService.addProduct(request);
         URI uri = URI.create(ServletUriComponentsBuilder.fromCurrentContextPath()
@@ -31,18 +31,14 @@ public class ProductController {
     }
 
     @GetMapping
-    public ResponseEntity<?> getProducts(@RequestParam("page") int page, @RequestParam("limit") int limit) {
-        PageResponse<ProductResponse> response = productService.getProducts(page, limit);
-        return ResponseEntity.ok(response);
-    }
-
-    @GetMapping("/name")
-    public ResponseEntity<PageResponse<ProductResponse>> getProductsByName(
-            @RequestParam("page") int page,
-            @RequestParam("limit") int limit,
-            @RequestParam("name") String name
+    public ResponseEntity<PageResponse<ProductResponse>> getProducts(
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "20") int size,
+            @RequestParam(name = "key", required = false) String key,
+            @RequestParam(name = "sort", defaultValue = "name") String sort,
+            @RequestParam(name = "dir", defaultValue = "ASC") String dir
     ) {
-        PageResponse<ProductResponse> response = productService.getProductsByName(name, page, limit);
+        PageResponse<ProductResponse> response = productService.getProducts(page, size, key, sort, dir);
         return ResponseEntity.ok(response);
     }
 
@@ -57,10 +53,13 @@ public class ProductController {
     @GetMapping("/category")
     public ResponseEntity<PageResponse<ProductResponse>> getProductsByCategory(
             @RequestParam("categoryId") UUID categoryId,
-            @RequestParam("page") int page,
-            @RequestParam("limit") int limit
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "20") int size,
+            @RequestParam(name = "key", required = false) String key,
+            @RequestParam(name = "sort", defaultValue = "name") String sort,
+            @RequestParam(name = "dir", defaultValue = "ASC") String dir
     ) {
-        PageResponse<ProductResponse> response = productService.getProductsByCategory(categoryId, page, limit);
+        PageResponse<ProductResponse> response = productService.getProductsByCategory(categoryId, page, size, key, sort, dir);
         return ResponseEntity.ok(response);
     }
 

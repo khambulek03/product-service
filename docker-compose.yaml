@@ -1,80 +1,119 @@
 services:
-  products_data:
-    image: postgres:16-alpine
-    container_name: product_db_container
-    restart: on-failure
+  products-data:
+    image: mysql:8.4
+    container_name: products-data
+    restart: unless-stopped
+    networks:
+      - shopping-xpress-net
     environment:
-      POSTGRES_DB: products_db
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: "#Nta@2016"
-    ports:
-      - "5432:5432"
+      MYSQL_DATABASE: products_db
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_USER: ${DB_USER}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d products_db"]
+      test: [ "CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysqladmin ping -h localhost -u \"$$MYSQL_USER\" --silent" ]
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 180s
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - product-data-volume:/var/lib/mysql
 
   kafka:
     image: apache/kafka:3.9.1
-    container_name: product_kafka_container
+    container_name: kafka
+    restart: unless-stopped
+    networks:
+      - shopping-xpress-net
     ports:
       - "9092:9092"
     environment:
-      # Configures Kafka to run in K-Raft mode (no Zookeeper required)
+      KAFKA_HEAP_OPTS: "-Xms512m -Xmx512m"
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: 'broker,controller'
       KAFKA_CONTROLLER_QUORUM_VOTERS: '1@localhost:9093'
-
-      # Defines how clients connect (both internally inside Docker and externally from your host)
       KAFKA_LISTENERS: 'PLAINTEXT://0.0.0.0:9092,INTERNAL://0.0.0.0:29092,CONTROLLER://0.0.0.0:9093'
       KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://localhost:9092,INTERNAL://kafka:29092'
       KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER'
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'PLAINTEXT:PLAINTEXT,INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT'
       KAFKA_INTER_BROKER_LISTENER_NAME: 'INTERNAL'
-
-      #Development settings
-      KAFKA_OFFSET_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       LOG4J_LOGGER_ORG_APACHE_KAFKA: 'WARN'
-
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1
+      interval: 60s
+      timeout: 30s
+      start_period: 120s
+      retries: 5
     volumes:
-      - kafka-data:/var/lib/kraft-combined-logs
+      - kafka-data:/var/lib/kafka/data
 
-  products-app:
+  product-cache:
+    image: redis:8-alpine
+    container_name: product-cache
+    restart: unless-stopped
+    networks:
+      - shopping-xpress-net
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 5
+    volumes:
+    - product-cache-volume:/data
+
+  products-service:
     build: .
-    image: products-app:latest
-    container_name: products_app_container
-    restart: on-failure
+    image: product-service:v1.0
+    container_name: products-service
+    restart: unless-stopped
+    networks:
+      - shopping-xpress-net
     depends_on:
-      products_data:
+      products-data:
+        condition: service_healthy
+      product-cache:
         condition: service_healthy
       kafka:
-        condition: service_started
+        condition: service_healthy
     ports:
       - "8081:8081"
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://products_data:5432/products_db
-      SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: "#Nta@2016"
+      SPRING_DATASOURCE_URL: jdbc:mysql://products-data:3306/products_db?allowPublicKeyRetrieval=true&useSSL=false
+      SPRING_DATASOURCE_USERNAME: ${DB_USER}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
       SPRING_JPA_HIBERNATE_DDL_AUTO: validate
       SPRING_FLYWAY_ENABLED: true
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SPRING_DATA_REDIS_HOST: product-cache
+      SPRING_DATA_REDIS_PORT: 6379
 
   kafka-ui:
     image: provectuslabs/kafka-ui:latest
-    container_name: kafka-ui
+    container_name: product-kafka-ui
+    networks:
+      - shopping-xpress-net
     ports:
       - "8090:8080"
     depends_on:
-      - kafka
+      kafka:
+        condition: service_healthy
     environment:
       KAFKA_CLUSTERS_0_NAME: local
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
 
 volumes:
-  postgres-data:
+  product-data-volume:
   kafka-data:
+  product-cache-volume:
+
+networks:
+  shopping-xpress-net:
+    external: true

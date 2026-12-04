@@ -4,10 +4,12 @@ import java.math.BigDecimal;
 import java.util.UUID;
 
 public record ProductEvent(
-      UUID eventId,
+      String eventId,
       EventType eventType,
+      UUID productId,
       String productName,
       String productSku,
+      String category,
       BigDecimal price,
       Long units,
       String supplier

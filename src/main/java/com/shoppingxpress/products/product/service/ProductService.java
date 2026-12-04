@@ -9,13 +9,16 @@ import com.shoppingxpress.products.product.domain.Product;
 import com.shoppingxpress.products.product.dto.ProductRequest;
 import com.shoppingxpress.products.product.dto.ProductResponse;
 import com.shoppingxpress.products.product.repository.ProductRepository;
+import com.shoppingxpress.products.product.specifications.ProductSpecification;
 import com.shoppingxpress.products.utils.ApplicationResponseBuilder;
 import com.shoppingxpress.products.utils.PageResponse;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
 import java.util.UUID;
@@ -24,6 +27,7 @@ import static com.shoppingxpress.products.config.kafka.EventType.PRODUCT_CREATED
 import static java.lang.String.format;
 import static java.util.UUID.randomUUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ProductService {
@@ -46,6 +50,8 @@ public class ProductService {
 
     private String sku(String name, String model) {
         if (name.isBlank() || model.isBlank()) {
+            IllegalArgumentException exception = new IllegalArgumentException("Parameter name and model for product cannot be null/blank");
+            log.error("An exception has occurred: {}", exception.getMessage());
             throw new IllegalArgumentException("Parameter name and model for product cannot be null/blank");
         }
 
@@ -70,10 +76,12 @@ public class ProductService {
         Product addedProduct = productRepository.save(product);
 
         eventPublisher.publish(new ProductEvent(
-                randomUUID(),
+                randomUUID().toString(),
                 PRODUCT_CREATED,
+                addedProduct.getId(),
                 addedProduct.getName(),
                 addedProduct.getSku(),
+                addedProduct.getCategory().getName(),
                 addedProduct.getPrice(),
                 addedProduct.getUnits(),
                 addedProduct.getSupplier())
@@ -82,16 +90,32 @@ public class ProductService {
         return builder.productResponse(addedProduct);
     }
 
-    public PageResponse<ProductResponse> getProducts(int page, int limit) {
-        Pageable pageable = PageRequest.of(page, limit, Sort.by("name").ascending());
-        Page<ProductResponse> products = productRepository.findAllAvailableProducts(pageable, true)
-                .map(builder::productResponse);
-        return buildPage(products);
+    private static Sort.Direction direction(String dir) {
+        if (dir == null || dir.isBlank()) {
+            return Sort.Direction.ASC;
+        }
+        else {
+            if (dir.equalsIgnoreCase("asc") || dir.equalsIgnoreCase("ascending")) {
+                return Sort.Direction.ASC;
+            }
+            return Sort.Direction.DESC;
+        }
     }
 
-    public PageResponse<ProductResponse> getProductsByName(String name, int page, int limit) {
-        Pageable pageable = PageRequest.of(page, limit, Sort.by("name").ascending());
-        Page<ProductResponse> products = productRepository.findAllByName(pageable, name)
+    private static Pageable pageable(int page, int size, String sort, String dir) {
+        Sort.Direction direction = direction(dir);
+        if (sort == null || sort.isBlank()) {
+            return PageRequest.of(page, size);
+        }
+        else {
+            return PageRequest.of(page, size, Sort.by(direction, sort));
+        }
+    }
+
+    public PageResponse<ProductResponse> getProducts(int page, int size, String key, String sort, String dir) {
+        Pageable pageable = pageable(page, size, sort, dir);
+        Specification<Product> specification = Specification.allOf(ProductSpecification.byKey(key));
+        Page<ProductResponse> products = productRepository.findAll(specification, pageable)
                 .map(builder::productResponse);
         return buildPage(products);
     }
@@ -102,10 +126,13 @@ public class ProductService {
         return builder.productResponse(product);
     }
 
-    public PageResponse<ProductResponse> getProductsByCategory(UUID categoryId, int page, int limit) {
-        Pageable pageable = PageRequest.of(page, limit, Sort.by("name"));
-        Category category = categoryRepository.findById(categoryId).orElseThrow();
-        Page<ProductResponse> products = productRepository.findAllByCategory(pageable, category, true)
+    public PageResponse<ProductResponse> getProductsByCategory(UUID categoryId, int page, int size, String key, String sort, String dir) {
+        Pageable pageable = pageable(page, size, sort, dir);
+        Specification<Product> specification = Specification.allOf(
+                ProductSpecification.ofCategory(categoryId),
+                ProductSpecification.byKey(key)
+        );
+        Page<ProductResponse> products = productRepository.findAll(specification, pageable)
                 .map(builder::productResponse);
         return buildPage(products);
     }

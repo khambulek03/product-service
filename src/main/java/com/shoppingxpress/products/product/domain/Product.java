@@ -4,7 +4,6 @@ import com.shoppingxpress.products.auditing.EntityAuditing;
 import com.shoppingxpress.products.category.domain.Category;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.Min;
 import lombok.*;
 
 import java.math.BigDecimal;
