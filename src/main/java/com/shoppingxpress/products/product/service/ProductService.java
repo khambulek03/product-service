@@ -8,10 +8,12 @@ import com.shoppingxpress.products.exception.custom.CustomNotFoundException;
 import com.shoppingxpress.products.product.domain.Product;
 import com.shoppingxpress.products.product.dto.ProductRequest;
 import com.shoppingxpress.products.product.dto.ProductResponse;
+import com.shoppingxpress.products.product.dto.UpdateRequest;
 import com.shoppingxpress.products.product.repository.ProductRepository;
 import com.shoppingxpress.products.product.specifications.ProductSpecification;
 import com.shoppingxpress.products.utils.ApplicationResponseBuilder;
 import com.shoppingxpress.products.utils.PageResponse;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
@@ -23,6 +25,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.UUID;
@@ -65,6 +68,7 @@ public class ProductService {
     @Caching(
             evict = {
                     @CacheEvict(value = "all-products", allEntries = true),
+                    @CacheEvict(value = "products-by-model", allEntries = true),
                     @CacheEvict(value = "all-products-in-category", allEntries = true)
             }
     )
@@ -138,18 +142,6 @@ public class ProductService {
     }
 
     @Cacheable(
-            value = "products-by-model",
-            key = "#model",
-            unless = "#result == null"
-    )
-    public ProductResponse getProductsByModel(String model) {
-        log.info("\"products-by-model: {}\" - Cache is empty and mysql database is hit", model);
-        Product product = productRepository.findByModel(model)
-                .orElseThrow(() -> new CustomNotFoundException(format("No product %s found", model)));
-        return builder.productResponse(product);
-    }
-
-    @Cacheable(
             value = "all-products-in-category",
             key = "#categoryId + ':' + #page + ':' + #size + ':' +  " +
                     "(#key != null ? #key.trim().toLowerCase() : '') + ':' + (#sort != null ? #sort.trim() : '')" +
@@ -168,4 +160,38 @@ public class ProductService {
         return buildPage(products);
     }
 
+    @Caching(
+            evict = {
+                    @CacheEvict(value = "all-products", allEntries = true),
+                    @CacheEvict(value = "products-by-model", allEntries = true),
+                    @CacheEvict(value = "all-products-in-category", allEntries = true)
+            }
+    )
+    @Transactional
+    public ProductResponse updateProduct(UUID productId, @Valid UpdateRequest request) {
+        Product product = productRepository.findByIdForUpdate(productId)
+                .orElseThrow();
+
+        if (request.price().compareTo(product.getPrice()) != 0)
+            product.setPrice(request.price());
+        if (request.quantity() != 0 && request.quantity() < 0)
+            product.setUnits(request.quantity());
+
+        Product updated = productRepository.save(product);
+        return builder.productResponse(updated);
+    }
+
+    @Caching(
+            evict = {
+                    @CacheEvict(value = "all-products", allEntries = true),
+                    @CacheEvict(value = "products-by-model", allEntries = true),
+                    @CacheEvict(value = "all-products-in-category", allEntries = true)
+            }
+    )
+    @Transactional
+    public void deleteProduct(UUID productId) {
+        Product product = productRepository.findByIdForUpdate(productId)
+                .orElseThrow();
+        productRepository.delete(product);
+    }
 }

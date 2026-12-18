@@ -13,7 +13,7 @@ FROM dependencies AS build
 WORKDIR /app
 COPY src/ src/
 RUN --mount=type=cache,id=products-mvn,target=/root/.m2/repository,sharing=locked \
- ./mvnw -B verify -DskipTests  --no-transfer-progress
+ ./mvnw -B verify -DskipTests --no-transfer-progress
 
 FROM eclipse-temurin:21-jre-alpine AS runtime
 WORKDIR /app
