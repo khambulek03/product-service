@@ -30,7 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.UUID;
 
-import static com.shoppingxpress.products.config.kafka.EventType.PRODUCT_CREATED;
+import static com.shoppingxpress.products.config.kafka.EventType.*;
 import static java.lang.String.format;
 import static java.util.UUID.randomUUID;
 
@@ -65,10 +65,31 @@ public class ProductService {
         return format("P(%s)-M(%s)", name, model);
     }
 
+    private static Sort.Direction direction(String dir) {
+        if (dir == null || dir.isBlank()) {
+            return Sort.Direction.ASC;
+        }
+        else {
+            if (dir.equalsIgnoreCase("asc") || dir.equalsIgnoreCase("ascending")) {
+                return Sort.Direction.ASC;
+            }
+            return Sort.Direction.DESC;
+        }
+    }
+
+    private static Pageable pageable(int page, int size, String sort, String dir) {
+        Sort.Direction direction = direction(dir);
+        if (sort == null || sort.isBlank()) {
+            return PageRequest.of(page, size);
+        }
+        else {
+            return PageRequest.of(page, size, Sort.by(direction, sort));
+        }
+    }
+
     @Caching(
             evict = {
                     @CacheEvict(value = "all-products", allEntries = true),
-                    @CacheEvict(value = "products-by-model", allEntries = true),
                     @CacheEvict(value = "all-products-in-category", allEntries = true)
             }
     )
@@ -92,38 +113,10 @@ public class ProductService {
         eventPublisher.publish(new ProductEvent(
                 randomUUID().toString(),
                 PRODUCT_CREATED,
-                addedProduct.getId(),
-                addedProduct.getName(),
-                addedProduct.getSku(),
-                addedProduct.getCategory().getName(),
-                addedProduct.getPrice(),
-                addedProduct.getUnits(),
-                addedProduct.getSupplier())
+                addedProduct.getId())
         );
 
         return builder.productResponse(addedProduct);
-    }
-
-    private static Sort.Direction direction(String dir) {
-        if (dir == null || dir.isBlank()) {
-            return Sort.Direction.ASC;
-        }
-        else {
-            if (dir.equalsIgnoreCase("asc") || dir.equalsIgnoreCase("ascending")) {
-                return Sort.Direction.ASC;
-            }
-            return Sort.Direction.DESC;
-        }
-    }
-
-    private static Pageable pageable(int page, int size, String sort, String dir) {
-        Sort.Direction direction = direction(dir);
-        if (sort == null || sort.isBlank()) {
-            return PageRequest.of(page, size);
-        }
-        else {
-            return PageRequest.of(page, size, Sort.by(direction, sort));
-        }
     }
 
     @Cacheable(
@@ -163,35 +156,39 @@ public class ProductService {
     @Caching(
             evict = {
                     @CacheEvict(value = "all-products", allEntries = true),
-                    @CacheEvict(value = "products-by-model", allEntries = true),
                     @CacheEvict(value = "all-products-in-category", allEntries = true)
             }
     )
     @Transactional
     public ProductResponse updateProduct(UUID productId, @Valid UpdateRequest request) {
         Product product = productRepository.findByIdForUpdate(productId)
-                .orElseThrow();
+                .orElseThrow(() -> new CustomNotFoundException("Product was not found"));
 
-        if (request.price().compareTo(product.getPrice()) != 0)
+        if (request.price() != null && request.price().compareTo(product.getPrice()) != 0)
             product.setPrice(request.price());
-        if (request.quantity() != 0 && request.quantity() < 0)
-            product.setUnits(request.quantity());
 
+        if (request.quantity() >= 0) {
+            product.setUnits(request.quantity());
+        }
         Product updated = productRepository.save(product);
+
+        eventPublisher.publish(new ProductEvent(randomUUID().toString(), PRODUCT_UPDATED, productId));
+
         return builder.productResponse(updated);
     }
 
     @Caching(
             evict = {
                     @CacheEvict(value = "all-products", allEntries = true),
-                    @CacheEvict(value = "products-by-model", allEntries = true),
                     @CacheEvict(value = "all-products-in-category", allEntries = true)
             }
     )
     @Transactional
     public void deleteProduct(UUID productId) {
         Product product = productRepository.findByIdForUpdate(productId)
-                .orElseThrow();
+                .orElseThrow(() -> new CustomNotFoundException("Product was not found"));
         productRepository.delete(product);
+
+        eventPublisher.publish(new ProductEvent(randomUUID().toString(), PRODUCT_DELETED, productId));
     }
 }
