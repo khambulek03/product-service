@@ -1,4 +1,4 @@
-# Product Service
+# Product Microservice
 - A Spring Boot microservice for managing products with Kafka events, Redis caching, and Docker image.
 
 # Tech stack
